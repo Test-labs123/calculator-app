@@ -1,0 +1,12 @@
+{
+  "name": "calculator-app",
+  "version": "1.0.0",
+  "description": "A small calculator: a pure JS engine, a browser UI and tests. Test repo for the Archie PR reviewer.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "start": "node src/server.js"
+  },
+  "engines": { "node": ">=20" },
+  "license": "MIT"
+}

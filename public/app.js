@@ -1,7 +1,8 @@
-import { evaluate } from '/calculator.js';
+import { evaluate, resultAsInput } from '/calculator.js';
 
 const display = document.getElementById('display');
-let input = '';
+let input = '';            // expression being typed, always text that evaluate() reads
+let justEvaluated = false; // the display is showing a result
 
 function show(text) {
   display.textContent = text || '0';
@@ -12,16 +13,26 @@ document.querySelector('.keys').addEventListener('click', (e) => {
   if (!btn) return;
   if (btn.dataset.action === 'clear') {
     input = '';
+    justEvaluated = false;
+    show(input);
   } else if (btn.dataset.action === 'equals') {
     try {
-      input = String(evaluate(input));
+      const value = evaluate(input);
+      input = resultAsInput(value);
+      justEvaluated = true;
+      show(String(value));
     } catch (err) {
-      show(err.message);
       input = '';
-      return;
+      justEvaluated = false;
+      show(err.message);
     }
   } else {
-    input += btn.dataset.key;
+    const key = btn.dataset.key;
+    // a digit, point or "(" straight after "=" starts a new calculation;
+    // an operator carries on from the result
+    if (justEvaluated && /[\d.(]/.test(key)) input = '';
+    justEvaluated = false;
+    input += key;
+    show(input);
   }
-  show(input);
 });

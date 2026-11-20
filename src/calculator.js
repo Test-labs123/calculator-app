@@ -39,10 +39,11 @@ const OPS = {
   '^': { prec: 4, fn: power, right: true },
 };
 
-// Split "12.5 * (3 - 1)" into numbers, operators, % and parentheses.
+// Split "12.5 * (3 - 1)" into numbers, operators, % and parentheses. Numbers may
+// use exponent notation ("1e+21"), which is how JavaScript prints large results.
 export function tokenize(expr) {
   const tokens = [];
-  const re = /\s*(\d+(?:\.\d+)?|[-+*/^%()])\s*/y;
+  const re = /\s*(\d+(?:\.\d+)?(?:e[-+]?\d+)?|[-+*/^%()])\s*/y;
   let pos = 0;
   while (pos < expr.length) {
     re.lastIndex = pos;
@@ -66,7 +67,8 @@ function shouldPop(top, op) {
 
 // Shunting-yard: infix tokens -> reverse Polish notation. A leading or
 // post-operator minus is unary and becomes "0 neg x". A trailing % divides
-// the operand before it by 100, so "200 * 15%" === 30.
+// the operand before it by 100, so "200 * 15%" === 30 and "200 + 10%" === 200.1
+// (it is not the handheld-calculator "add 10 percent" shortcut).
 function toRpn(tokens) {
   const out = [];
   const stack = [];
@@ -89,6 +91,7 @@ function toRpn(tokens) {
     } else if (t === '%') {
       // postfix percent binds tightest: it applies to the operand just completed
       if (expectOperand) throw new SyntaxError('"%" must follow a number');
+      if (out.at(-1) === 'pct') throw new SyntaxError('"%" cannot be repeated');
       out.push('pct');
     } else if (t === '-' && expectOperand) {
       out.push(0);
@@ -124,5 +127,14 @@ export function evaluate(expr) {
       stack.push(t === 'neg' ? subtract(a, b) : OPS[t].fn(a, b));
     }
   }
+  if (!Number.isFinite(stack[0])) throw new RangeError('Result is not a finite number');
   return stack[0];
+}
+
+// Text that puts a result back into an expression so the next calculation reads it
+// as one number: negative results are parenthesised, so a result of -2 followed by
+// "^2" means (-2)^2 === 4. String() may use exponent notation ("1e+21"), which
+// tokenize() accepts.
+export function resultAsInput(value) {
+  return value < 0 ? `(${value})` : String(value);
 }

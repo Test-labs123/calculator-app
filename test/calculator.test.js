@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { add, subtract, multiply, divide, tokenize, evaluate, power, percent } from '../src/calculator.js';
+import { add, subtract, multiply, divide, tokenize, evaluate, power, percent, resultAsInput } from '../src/calculator.js';
 
 test('basic operations', () => {
   assert.equal(add(2, 3), 5);
@@ -86,4 +86,29 @@ test('evaluate rejects missing operators', () => {
   assert.throws(() => evaluate('2 3'), SyntaxError);
   assert.throws(() => evaluate('(1)(2)'), SyntaxError);
   assert.throws(() => evaluate('2(3)'), SyntaxError);
+});
+
+test('% cannot be repeated; + 10% is 10 hundredths, not "add 10 percent"', () => {
+  assert.throws(() => evaluate('50%%'), SyntaxError);
+  assert.throws(() => evaluate('5%%%'), SyntaxError);
+  assert.equal(evaluate('200 + 10%'), 200.1);
+});
+
+test('numbers in exponent notation are accepted', () => {
+  assert.deepEqual(tokenize('1e+21'), ['1e+21']);
+  assert.equal(evaluate('1e+21 / 1e21'), 1);
+  assert.equal(evaluate('9.5e-10 * 2'), 1.9e-9);
+});
+
+test('evaluate rejects overflow to Infinity', () => {
+  assert.throws(() => evaluate('1e308 * 10'), RangeError);
+});
+
+test('resultAsInput lets the next calculation reuse a result', () => {
+  assert.equal(resultAsInput(8), '8');
+  assert.equal(resultAsInput(-2), '(-2)');
+  assert.equal(evaluate(resultAsInput(evaluate('0-2')) + '^2'), 4);
+  assert.equal(evaluate(resultAsInput(evaluate('10^21')) + '+1'), 1e21 + 1);
+  assert.equal(evaluate(resultAsInput(evaluate('2^-30')) + '*2^30'), 1);
+  assert.equal(evaluate(resultAsInput(evaluate('0-1e-7')) + '*-1'), 1e-7);
 });

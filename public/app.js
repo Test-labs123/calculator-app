@@ -1,4 +1,4 @@
-import { evaluate, evaluateWithPower } from '/calculator.js';
+import { evaluate } from '/calculator.js';
 
 const display = document.getElementById('display');
 let input = '';
@@ -14,7 +14,7 @@ document.querySelector('.keys').addEventListener('click', (e) => {
     input = '';
   } else if (btn.dataset.action === 'equals') {
     try {
-      input = String(input.includes('^') ? evaluateWithPower(input) : evaluate(input));
+      input = String(evaluate(input));
     } catch (err) {
       show(err.message);
       input = '';

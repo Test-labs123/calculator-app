@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { add, subtract, multiply, divide, tokenize, evaluate } from '../src/calculator.js';
+import { add, subtract, multiply, divide, tokenize, evaluate, power, percent } from '../src/calculator.js';
 
 test('basic operations', () => {
   assert.equal(add(2, 3), 5);
@@ -15,7 +15,8 @@ test('divide by zero throws', () => {
 
 test('tokenize splits numbers, operators and parentheses', () => {
   assert.deepEqual(tokenize('12.5 * (3-1)'), ['12.5', '*', '(', '3', '-', '1', ')']);
-  assert.throws(() => tokenize('2 ^ 3'), SyntaxError);
+  assert.deepEqual(tokenize('2^3'), ['2', '^', '3']);
+  assert.throws(() => tokenize('2 % 3'), SyntaxError);
 });
 
 test('evaluate respects precedence and parentheses', () => {
@@ -38,4 +39,29 @@ test('evaluate rejects bad input', () => {
   assert.throws(() => evaluate('(1 + 2'), SyntaxError);
   assert.throws(() => evaluate('()'), SyntaxError);
   assert.throws(() => evaluate('1 / 0'), RangeError);
+});
+
+test('power', () => {
+  assert.equal(power(2, 3), 8);
+  assert.equal(power(-2, 2), 4);
+  assert.equal(power(4, 0.5), 2);
+  assert.throws(() => power('alert(1)//', 2), TypeError);
+});
+
+test('percent', () => {
+  assert.equal(percent(200, 15), 30);
+  assert.equal(percent(50, 100), 50);
+  assert.throws(() => percent('200', 15), TypeError);
+});
+
+test('evaluate supports ^ (right-associative, tighter than unary minus)', () => {
+  assert.equal(evaluate('2^3'), 8);
+  assert.equal(evaluate('2^3^2'), 512);
+  assert.equal(evaluate('-2^2'), -4);
+  assert.equal(evaluate('(1+1)^3'), 8);
+  assert.equal(evaluate('2^-1'), 0.5);
+  assert.equal(evaluate('2 * 3^2'), 18);
+  assert.throws(() => evaluate('2^2/0'), RangeError);
+  assert.throws(() => evaluate('2^'), SyntaxError);
+  assert.throws(() => evaluate("fetch('x')^1"), SyntaxError);
 });

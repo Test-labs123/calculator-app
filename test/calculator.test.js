@@ -123,3 +123,9 @@ test('repeated % is judged on tokens, not on what the parentheses contain', () =
   assert.equal(evaluate('(1 + 50%)%'), 0.015);
   assert.throws(() => evaluate('(50%%)'), SyntaxError);
 });
+
+test('percent divides first and rejects non-finite results', () => {
+  assert.equal(percent(1e307, 1000), 1e308);
+  assert.throws(() => percent(1e308, 1000), RangeError);
+  assert.throws(() => percent(Infinity, 1), RangeError);
+});

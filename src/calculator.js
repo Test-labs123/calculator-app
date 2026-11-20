@@ -28,7 +28,10 @@ export function power(a, b) {
 // Percentage of a number, e.g. percent(200, 15) === 30.
 export function percent(value, pct) {
   if (typeof value !== 'number' || typeof pct !== 'number') throw new TypeError('percent expects numbers');
-  return value * pct / 100;
+  // divide first so a finite answer cannot overflow on the way (percent(1e307, 1000) === 1e308)
+  const result = value / 100 * pct;
+  if (!Number.isFinite(result)) throw new RangeError('Result is not a finite number');
+  return result;
 }
 
 const OPS = {

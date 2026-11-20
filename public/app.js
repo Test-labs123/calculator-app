@@ -28,8 +28,9 @@ document.querySelector('.keys').addEventListener('click', (e) => {
     }
   } else {
     const key = btn.dataset.key;
-    // a digit, point or "(" straight after "=" starts a new calculation;
-    // an operator carries on from the result
+    // after "=": a digit, point or "(" starts a new calculation, ")" is ignored
+    // (nothing is open), and an operator or % carries on from the result
+    if (justEvaluated && key === ')') return;
     if (justEvaluated && /[\d.(]/.test(key)) input = '';
     justEvaluated = false;
     input += key;

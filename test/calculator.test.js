@@ -112,3 +112,14 @@ test('resultAsInput lets the next calculation reuse a result', () => {
   assert.equal(evaluate(resultAsInput(evaluate('2^-30')) + '*2^30'), 1);
   assert.equal(evaluate(resultAsInput(evaluate('0-1e-7')) + '*-1'), 1e-7);
 });
+
+test('non-finite intermediate values are errors, not a quiet 0', () => {
+  assert.throws(() => evaluate('1 / (1e308 * 10)'), RangeError);
+  assert.throws(() => evaluate('1 / 1e400'), RangeError);
+});
+
+test('repeated % is judged on tokens, not on what the parentheses contain', () => {
+  assert.equal(evaluate('(50%)%'), 0.005);
+  assert.equal(evaluate('(1 + 50%)%'), 0.015);
+  assert.throws(() => evaluate('(50%%)'), SyntaxError);
+});

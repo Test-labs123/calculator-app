@@ -73,6 +73,7 @@ function toRpn(tokens) {
   const out = [];
   const stack = [];
   let expectOperand = true;
+  let prev = null;
   for (const t of tokens) {
     if (/^\d/.test(t)) {
       if (!expectOperand) throw new SyntaxError(`Missing operator before "${t}"`);
@@ -91,7 +92,7 @@ function toRpn(tokens) {
     } else if (t === '%') {
       // postfix percent binds tightest: it applies to the operand just completed
       if (expectOperand) throw new SyntaxError('"%" must follow a number');
-      if (out.at(-1) === 'pct') throw new SyntaxError('"%" cannot be repeated');
+      if (prev === '%') throw new SyntaxError('"%" cannot be repeated');
       out.push('pct');
     } else if (t === '-' && expectOperand) {
       out.push(0);
@@ -102,6 +103,7 @@ function toRpn(tokens) {
       stack.push(t);
       expectOperand = true;
     }
+    prev = t;
   }
   if (expectOperand) throw new SyntaxError('Expression ends with an operator');
   while (stack.length) {
@@ -116,18 +118,23 @@ export function evaluate(expr) {
   const tokens = tokenize(String(expr));
   if (!tokens.length) throw new SyntaxError('Empty expression');
   const stack = [];
+  // every number read and every intermediate value must be finite, so an overflow
+  // part-way through (1 / (1e308 * 10), 1 / 1e400) is an error, not a quiet 0
+  const push = (v) => {
+    if (!Number.isFinite(v)) throw new RangeError('Result is not a finite number');
+    stack.push(v);
+  };
   for (const t of toRpn(tokens)) {
     if (typeof t === 'number') {
-      stack.push(t);
+      push(t);
     } else if (t === 'pct') {
-      stack.push(percent(stack.pop(), 1));
+      push(percent(stack.pop(), 1));
     } else {
       const b = stack.pop();
       const a = stack.pop();
-      stack.push(t === 'neg' ? subtract(a, b) : OPS[t].fn(a, b));
+      push(t === 'neg' ? subtract(a, b) : OPS[t].fn(a, b));
     }
   }
-  if (!Number.isFinite(stack[0])) throw new RangeError('Result is not a finite number');
   return stack[0];
 }
 

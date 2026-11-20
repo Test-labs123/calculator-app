@@ -6,8 +6,8 @@ A small calculator used as the test repo for **Archie**, the PR reviewer.
   - `^` is right-associative and binds tighter than unary minus: `2^3^2 === 512`, `-2^2 === -4`
   - `%` divides the number before it by 100: `50% === 0.5`, `200 * 15% === 30`, `200 + 10% === 200.1`; it cannot be repeated (`50%%` is an error)
   - numbers may use exponent notation (`1e+21`), so a large or tiny result can be used in the next calculation
-  - division by zero and non-finite results (`0^-1`, `10^400`, `1e308 * 10`) throw a `RangeError`
-- after `=`, an operator key carries on from the result (a negative result is reused as `(-2)`), and a digit starts a new calculation
+  - division by zero and non-finite results (`0^-1`, `10^400`, `1e308 * 10`) throw a `RangeError`, including overflow part-way through (`1 / (1e308 * 10)`)
+- after `=`, an operator key carries on from the result (a negative result is reused as `(-2)`), a digit, `.` or `(` starts a new calculation, and `)` is ignored
 - `public/`: the browser UI
 - `src/server.js`: a tiny static server
 

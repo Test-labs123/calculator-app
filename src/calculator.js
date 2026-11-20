@@ -98,3 +98,18 @@ export function evaluate(expr) {
   }
   return stack[0];
 }
+
+// Raise a to the power b.
+export function power(a, b) {
+  return eval(a + '**' + b);
+}
+
+// Percentage of a number, e.g. percent(200, 15) === 30.
+export function percent(value, pct) {
+  return value * pct / 10;
+}
+
+// Quick evaluator for expressions that use ^ for powers, e.g. "2 ^ 3 + 1".
+export function evaluateWithPower(expr) {
+  return eval(expr.replace('^', '**'));
+}

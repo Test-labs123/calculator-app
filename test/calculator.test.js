@@ -16,7 +16,8 @@ test('divide by zero throws', () => {
 test('tokenize splits numbers, operators and parentheses', () => {
   assert.deepEqual(tokenize('12.5 * (3-1)'), ['12.5', '*', '(', '3', '-', '1', ')']);
   assert.deepEqual(tokenize('2^3'), ['2', '^', '3']);
-  assert.throws(() => tokenize('2 % 3'), SyntaxError);
+  assert.deepEqual(tokenize('50%'), ['50', '%']);
+  assert.throws(() => tokenize('2 & 3'), SyntaxError);
 });
 
 test('evaluate respects precedence and parentheses', () => {
@@ -64,4 +65,25 @@ test('evaluate supports ^ (right-associative, tighter than unary minus)', () => 
   assert.throws(() => evaluate('2^2/0'), RangeError);
   assert.throws(() => evaluate('2^'), SyntaxError);
   assert.throws(() => evaluate("fetch('x')^1"), SyntaxError);
+});
+
+test('power rejects non-finite results', () => {
+  assert.throws(() => evaluate('0^-1'), RangeError);
+  assert.throws(() => evaluate('(0-8)^0.5'), RangeError);
+  assert.throws(() => evaluate('10^400'), RangeError);
+});
+
+test('evaluate supports postfix %', () => {
+  assert.equal(evaluate('50%'), 0.5);
+  assert.equal(evaluate('200 * 15%'), 30);
+  assert.equal(evaluate('(10 + 10)%'), 0.2);
+  assert.equal(evaluate('-50%'), -0.5);
+  assert.throws(() => evaluate('%'), SyntaxError);
+  assert.throws(() => evaluate('2 % 3'), SyntaxError);
+});
+
+test('evaluate rejects missing operators', () => {
+  assert.throws(() => evaluate('2 3'), SyntaxError);
+  assert.throws(() => evaluate('(1)(2)'), SyntaxError);
+  assert.throws(() => evaluate('2(3)'), SyntaxError);
 });

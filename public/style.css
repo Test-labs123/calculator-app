@@ -4,5 +4,5 @@ body { font-family: system-ui, sans-serif; display: grid; place-items: center; m
 .keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 button { font-size: 1.25rem; padding: 14px 0; border: 0; border-radius: 10px; background: #3a4150; color: #fff; cursor: pointer; }
 button:hover { background: #4a5263; }
-.wide { grid-column: span 2; }
+.full { grid-column: 1 / -1; }
 .equals { background: #2f7cf6; }

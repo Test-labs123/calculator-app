@@ -20,7 +20,9 @@ export function divide(a, b) {
 // Raise a to the power b.
 export function power(a, b) {
   if (typeof a !== 'number' || typeof b !== 'number') throw new TypeError('power expects numbers');
-  return a ** b;
+  const result = a ** b;
+  if (!Number.isFinite(result)) throw new RangeError('Result is not a finite number');
+  return result;
 }
 
 // Percentage of a number, e.g. percent(200, 15) === 30.
@@ -37,10 +39,10 @@ const OPS = {
   '^': { prec: 4, fn: power, right: true },
 };
 
-// Split "12.5 * (3 - 1)" into numbers, operators and parentheses.
+// Split "12.5 * (3 - 1)" into numbers, operators, % and parentheses.
 export function tokenize(expr) {
   const tokens = [];
-  const re = /\s*(\d+(?:\.\d+)?|[-+*/^()])\s*/y;
+  const re = /\s*(\d+(?:\.\d+)?|[-+*/^%()])\s*/y;
   let pos = 0;
   while (pos < expr.length) {
     re.lastIndex = pos;
@@ -63,16 +65,19 @@ function shouldPop(top, op) {
 }
 
 // Shunting-yard: infix tokens -> reverse Polish notation. A leading or
-// post-operator minus is unary and becomes "0 neg x".
+// post-operator minus is unary and becomes "0 neg x". A trailing % divides
+// the operand before it by 100, so "200 * 15%" === 30.
 function toRpn(tokens) {
   const out = [];
   const stack = [];
   let expectOperand = true;
   for (const t of tokens) {
     if (/^\d/.test(t)) {
+      if (!expectOperand) throw new SyntaxError(`Missing operator before "${t}"`);
       out.push(Number(t));
       expectOperand = false;
     } else if (t === '(') {
+      if (!expectOperand) throw new SyntaxError('Missing operator before "("');
       stack.push(t);
       expectOperand = true;
     } else if (t === ')') {
@@ -81,6 +86,10 @@ function toRpn(tokens) {
       if (!stack.length) throw new SyntaxError('Mismatched parentheses');
       stack.pop();
       expectOperand = false;
+    } else if (t === '%') {
+      // postfix percent binds tightest: it applies to the operand just completed
+      if (expectOperand) throw new SyntaxError('"%" must follow a number');
+      out.push('pct');
     } else if (t === '-' && expectOperand) {
       out.push(0);
       stack.push('neg');
@@ -107,6 +116,8 @@ export function evaluate(expr) {
   for (const t of toRpn(tokens)) {
     if (typeof t === 'number') {
       stack.push(t);
+    } else if (t === 'pct') {
+      stack.push(percent(stack.pop(), 1));
     } else {
       const b = stack.pop();
       const a = stack.pop();

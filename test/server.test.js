@@ -95,3 +95,10 @@ test('an oversized streamed body still gets a 413 response', async () => {
   });
   assert.equal(status, 413);
 });
+
+test('user names are case-insensitive', async () => {
+  await calc(JSON.stringify({ user: 'Frank', expr: '1' }));
+  await calc(JSON.stringify({ user: 'frank', expr: '2' }));
+  const history = await (await fetch(`${base}/api/history?user=FRANK`)).json();
+  assert.deepEqual(history.map((h) => h.expr), ['1', '2']);
+});

@@ -22,7 +22,9 @@ const files = {
 
 export const HISTORY_LIMIT = 10;
 const MAX_BODY_BYTES = 4096;
-// User names become file names, so only a short safe set of characters is allowed.
+// User names become file names, so only a short safe set of characters is allowed,
+// and they are lower-cased so "Alice" and "alice" are the same user on every
+// filesystem (case-insensitive ones would otherwise share one file between them).
 const USER_RE = /^[A-Za-z0-9_-]{1,32}$/;
 
 class HttpError extends Error {
@@ -40,7 +42,7 @@ function checkUser(user) {
   if (typeof user !== 'string' || !USER_RE.test(user)) {
     throw new HttpError(400, 'user must be 1-32 letters, digits, "-" or "_"');
   }
-  return user;
+  return user.toLowerCase();
 }
 
 // Reads the body without ever destroying the socket: an oversized body is drained
@@ -85,7 +87,8 @@ export function createApp({ historyDir = join(root, 'data', 'history') } = {}) {
   // arriving together can't both read the old history and lose one of the entries.
   const pending = new Map();
 
-  function saveCalculation(user, expr, result) {
+  function saveCalculation(name, expr, result) {
+    const user = checkUser(name);
     const run = (pending.get(user) ?? Promise.resolve()).catch(() => {}).then(async () => {
       await mkdir(historyDir, { recursive: true });
       const history = await loadHistory(user);

@@ -62,3 +62,22 @@ test('bad bodies get 4xx, not a crash', async () => {
   // the server is still up
   assert.equal((await fetch(`${base}/`)).status, 200);
 });
+
+test('JSON bodies that are not objects get 400', async () => {
+  for (const body of ['null', '[]', '"text"', '42']) {
+    assert.equal((await calc(body)).status, 400, body);
+  }
+});
+
+test('non-finite results are rejected, not saved', async () => {
+  const res = await calc(JSON.stringify({ user: 'dave', expr: '9'.repeat(400) }));
+  assert.equal(res.status, 400);
+  assert.deepEqual(await (await fetch(`${base}/api/history?user=dave`)).json(), []);
+});
+
+test('calculations sent together are all recorded', async () => {
+  await Promise.all(Array.from({ length: 8 }, (_, i) => calc(JSON.stringify({ user: 'erin', expr: `${i}` }))));
+  const history = await (await fetch(`${base}/api/history?user=erin`)).json();
+  assert.equal(history.length, 8);
+  assert.deepEqual(history.map((h) => h.expr).sort(), ['0', '1', '2', '3', '4', '5', '6', '7']);
+});

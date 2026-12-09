@@ -67,18 +67,33 @@ export function createApp({ historyDir = join(root, 'data', 'history') } = {}) {
     }
   }
 
-  async function saveCalculation(user, expr, result) {
-    await mkdir(historyDir, { recursive: true });
-    const history = await loadHistory(user);
-    history.push({ expr, result, at: new Date().toISOString() });
-    await writeFile(historyFile(user), JSON.stringify(history.slice(-HISTORY_LIMIT)));
+  // Read-modify-write of a user's file is serialised per user, so two calculations
+  // arriving together can't both read the old history and lose one of the entries.
+  const pending = new Map();
+
+  function saveCalculation(user, expr, result) {
+    const run = (pending.get(user) ?? Promise.resolve()).catch(() => {}).then(async () => {
+      await mkdir(historyDir, { recursive: true });
+      const history = await loadHistory(user);
+      history.push({ expr, result, at: new Date().toISOString() });
+      await writeFile(historyFile(user), JSON.stringify(history.slice(-HISTORY_LIMIT)));
+    });
+    pending.set(user, run);
+    run.finally(() => {
+      if (pending.get(user) === run) pending.delete(user);
+    }).catch(() => {});
+    return run;
   }
 
   async function handle(req, res) {
     const url = new URL(req.url, 'http://localhost');
 
     if (req.method === 'POST' && url.pathname === '/api/calc') {
-      const { user, expr } = await readJsonBody(req);
+      const body = await readJsonBody(req);
+      if (body === null || typeof body !== 'object' || Array.isArray(body)) {
+        throw new HttpError(400, 'Request body must be a JSON object');
+      }
+      const { user, expr } = body;
       checkUser(user);
       if (typeof expr !== 'string') throw new HttpError(400, 'expr must be a string');
       let result;
@@ -87,6 +102,7 @@ export function createApp({ historyDir = join(root, 'data', 'history') } = {}) {
       } catch (err) {
         throw new HttpError(400, err.message);
       }
+      if (!Number.isFinite(result)) throw new HttpError(400, 'Result is not a finite number');
       await saveCalculation(user, expr, result);
       return json(res, 200, { result });
     }

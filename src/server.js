@@ -1,8 +1,11 @@
 // Tiny static server for the browser UI: npm start, then open http://localhost:3000
 // Also a small JSON API: POST /api/calc evaluates an expression and saves it to the
 // user's history; GET /api/history?user=<name> returns their last 10 calculations.
+// History is public by design: there is no sign-in, the user name is just a label
+// the client chooses, so anyone can read or add to any name's history. Don't store
+// anything private in it.
 import { createServer } from 'node:http';
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { readFile, writeFile, rename, mkdir } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { evaluate } from './calculator.js';
@@ -40,14 +43,25 @@ function checkUser(user) {
   return user;
 }
 
+// Reads the body without ever destroying the socket: an oversized body is drained
+// (not buffered) so the 413 response still reaches the client.
 async function readJsonBody(req) {
-  let size = 0;
-  const chunks = [];
-  for await (const chunk of req) {
-    size += chunk.length;
-    if (size > MAX_BODY_BYTES) throw new HttpError(413, 'Request body too large');
-    chunks.push(chunk);
+  if (Number(req.headers['content-length']) > MAX_BODY_BYTES) {
+    req.resume();
+    throw new HttpError(413, 'Request body too large');
   }
+  const chunks = await new Promise((resolve, reject) => {
+    let size = 0;
+    let tooLarge = false;
+    const parts = [];
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > MAX_BODY_BYTES) tooLarge = true;
+      else parts.push(chunk);
+    });
+    req.on('end', () => (tooLarge ? reject(new HttpError(413, 'Request body too large')) : resolve(parts)));
+    req.on('error', reject);
+  });
   try {
     return JSON.parse(Buffer.concat(chunks).toString('utf8'));
   } catch {
@@ -76,7 +90,12 @@ export function createApp({ historyDir = join(root, 'data', 'history') } = {}) {
       await mkdir(historyDir, { recursive: true });
       const history = await loadHistory(user);
       history.push({ expr, result, at: new Date().toISOString() });
-      await writeFile(historyFile(user), JSON.stringify(history.slice(-HISTORY_LIMIT)));
+      // write a temp file and rename it over the old one, so a crash part-way
+      // through can never leave a truncated, unreadable history file
+      const target = historyFile(user);
+      const tmp = `${target}.${process.pid}.tmp`;
+      await writeFile(tmp, JSON.stringify(history.slice(-HISTORY_LIMIT)));
+      await rename(tmp, target);
     });
     pending.set(user, run);
     run.finally(() => {

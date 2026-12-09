@@ -81,3 +81,17 @@ test('calculations sent together are all recorded', async () => {
   assert.equal(history.length, 8);
   assert.deepEqual(history.map((h) => h.expr).sort(), ['0', '1', '2', '3', '4', '5', '6', '7']);
 });
+
+test('an oversized streamed body still gets a 413 response', async () => {
+  const { request } = await import('node:http');
+  const status = await new Promise((resolve, reject) => {
+    const req = request(`${base}/api/calc`, { method: 'POST', headers: { 'Transfer-Encoding': 'chunked' } }, (res) => {
+      res.resume();
+      resolve(res.statusCode);
+    });
+    req.on('error', reject);
+    for (let i = 0; i < 10; i++) req.write('x'.repeat(1000));
+    req.end();
+  });
+  assert.equal(status, 413);
+});

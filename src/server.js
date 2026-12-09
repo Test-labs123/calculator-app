@@ -5,7 +5,7 @@
 // the client chooses, so anyone can read or add to any name's history. Don't store
 // anything private in it.
 import { createServer } from 'node:http';
-import { readFile, writeFile, rename, mkdir } from 'node:fs/promises';
+import { readFile, writeFile, rename, mkdir, readdir } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { evaluate } from './calculator.js';
@@ -22,6 +22,7 @@ const files = {
 
 export const HISTORY_LIMIT = 10;
 const MAX_BODY_BYTES = 4096;
+const MAX_USERS = 1000;
 // User names become file names, so only a short safe set of characters is allowed,
 // and they are lower-cased so "Alice" and "alice" are the same user on every
 // filesystem (case-insensitive ones would otherwise share one file between them).
@@ -71,7 +72,7 @@ async function readJsonBody(req) {
   }
 }
 
-export function createApp({ historyDir = join(root, 'data', 'history') } = {}) {
+export function createApp({ historyDir = join(root, 'data', 'history'), maxUsers = MAX_USERS } = {}) {
   const historyFile = (user) => join(historyDir, `${checkUser(user)}.json`);
 
   async function loadHistory(user) {
@@ -87,8 +88,28 @@ export function createApp({ historyDir = join(root, 'data', 'history') } = {}) {
   // arriving together can't both read the old history and lose one of the entries.
   const pending = new Map();
 
-  function saveCalculation(name, expr, result) {
+  // The endpoint is public, so the number of history files is capped: a new name is
+  // refused once maxUsers names exist. The set of names is loaded once and then
+  // updated synchronously, so concurrent requests cannot overshoot the cap.
+  let users;
+  async function knownUsers() {
+    users ??= readdir(historyDir)
+      .then((names) => new Set(names.filter((n) => n.endsWith('.json')).map((n) => n.slice(0, -5))))
+      .catch((err) => {
+        if (err.code === 'ENOENT') return new Set();
+        users = undefined;
+        throw err;
+      });
+    return users;
+  }
+
+  async function saveCalculation(name, expr, result) {
     const user = checkUser(name);
+    const known = await knownUsers();
+    if (!known.has(user)) {
+      if (known.size >= maxUsers) throw new HttpError(507, 'History is full: no new user names are accepted');
+      known.add(user);
+    }
     const run = (pending.get(user) ?? Promise.resolve()).catch(() => {}).then(async () => {
       await mkdir(historyDir, { recursive: true });
       const history = await loadHistory(user);

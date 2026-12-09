@@ -5,18 +5,24 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createApp, HISTORY_LIMIT } from '../src/server.js';
 
-let server, base, dir;
+let server, base, dir, small, smallBase, smallDir;
 
 before(async () => {
   dir = await mkdtemp(join(tmpdir(), 'calc-history-'));
   server = createApp({ historyDir: dir });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   base = `http://127.0.0.1:${server.address().port}`;
+  smallDir = await mkdtemp(join(tmpdir(), 'calc-small-'));
+  small = createApp({ historyDir: smallDir, maxUsers: 2 });
+  await new Promise((resolve) => small.listen(0, '127.0.0.1', resolve));
+  smallBase = `http://127.0.0.1:${small.address().port}`;
 });
 
 after(async () => {
   await new Promise((resolve) => server.close(resolve));
   await rm(dir, { recursive: true, force: true });
+  await new Promise((resolve) => small.close(resolve));
+  await rm(smallDir, { recursive: true, force: true });
 });
 
 const calc = (body) =>
@@ -101,4 +107,15 @@ test('user names are case-insensitive', async () => {
   await calc(JSON.stringify({ user: 'frank', expr: '2' }));
   const history = await (await fetch(`${base}/api/history?user=FRANK`)).json();
   assert.deepEqual(history.map((h) => h.expr), ['1', '2']);
+});
+
+test('new user names are refused once the cap is reached', async () => {
+  const post = (user) =>
+    fetch(`${smallBase}/api/calc`, { method: 'POST', body: JSON.stringify({ user, expr: '1' }) }).then((r) => r.status);
+  const names = ['u1', 'u2', 'u3', 'u4'];
+  const statuses = await Promise.all(names.map(post));
+  assert.deepEqual([...statuses].sort(), [200, 200, 507, 507]);
+  // a name that was accepted keeps working after the cap is reached
+  const accepted = names[statuses.indexOf(200)];
+  assert.equal(await post(accepted), 200);
 });

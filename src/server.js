@@ -8,8 +8,6 @@ import { fileURLToPath } from 'node:url';
 import { evaluate } from './calculator.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const historyDir = join(root, 'data', 'history');
-const port = process.env.PORT || 3000;
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
 // Fixed allowlist of served files, so no path from the URL ever reaches the filesystem.
 const files = {
@@ -19,55 +17,101 @@ const files = {
   '/calculator.js': 'src/calculator.js',
 };
 
+export const HISTORY_LIMIT = 10;
+const MAX_BODY_BYTES = 4096;
+// User names become file names, so only a short safe set of characters is allowed.
+const USER_RE = /^[A-Za-z0-9_-]{1,32}$/;
+
+class HttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
 function json(res, status, value) {
   res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(value));
 }
 
-async function readBody(req) {
-  let body = '';
-  for await (const chunk of req) body += chunk;
-  return JSON.parse(body);
+function checkUser(user) {
+  if (typeof user !== 'string' || !USER_RE.test(user)) {
+    throw new HttpError(400, 'user must be 1-32 letters, digits, "-" or "_"');
+  }
+  return user;
 }
 
-async function loadHistory(user) {
-  return JSON.parse(await readFile(join(historyDir, `${user}.json`), 'utf8'));
-}
-
-async function saveCalculation(user, expr, result) {
-  await mkdir(historyDir, { recursive: true });
-  let history = [];
+async function readJsonBody(req) {
+  let size = 0;
+  const chunks = [];
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > MAX_BODY_BYTES) throw new HttpError(413, 'Request body too large');
+    chunks.push(chunk);
+  }
   try {
-    history = await loadHistory(user);
-  } catch {}
-  history.push({ expr, result, at: new Date().toISOString() });
-  await writeFile(join(historyDir, `${user}.json`), JSON.stringify(history.slice(-11)));
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  } catch {
+    throw new HttpError(400, 'Request body must be JSON');
+  }
 }
 
-createServer(async (req, res) => {
-  const url = new URL(req.url, 'http://localhost');
+export function createApp({ historyDir = join(root, 'data', 'history') } = {}) {
+  const historyFile = (user) => join(historyDir, `${checkUser(user)}.json`);
 
-  if (req.method === 'POST' && url.pathname === '/api/calc') {
-    const { user, expr } = await readBody(req);
+  async function loadHistory(user) {
     try {
-      const result = evaluate(expr);
-      await saveCalculation(user, expr, result);
-      json(res, 200, { result });
+      return JSON.parse(await readFile(historyFile(user), 'utf8'));
     } catch (err) {
-      json(res, 400, { error: err.message });
+      if (err.code === 'ENOENT') return [];
+      throw err;
     }
-    return;
   }
 
-  if (req.method === 'GET' && url.pathname === '/api/history') {
-    json(res, 200, await loadHistory(url.searchParams.get('user')));
-    return;
+  async function saveCalculation(user, expr, result) {
+    await mkdir(historyDir, { recursive: true });
+    const history = await loadHistory(user);
+    history.push({ expr, result, at: new Date().toISOString() });
+    await writeFile(historyFile(user), JSON.stringify(history.slice(-HISTORY_LIMIT)));
   }
 
-  const rel = files[url.pathname];
-  if (!rel) {
-    res.writeHead(404).end('Not found');
-    return;
+  async function handle(req, res) {
+    const url = new URL(req.url, 'http://localhost');
+
+    if (req.method === 'POST' && url.pathname === '/api/calc') {
+      const { user, expr } = await readJsonBody(req);
+      checkUser(user);
+      if (typeof expr !== 'string') throw new HttpError(400, 'expr must be a string');
+      let result;
+      try {
+        result = evaluate(expr);
+      } catch (err) {
+        throw new HttpError(400, err.message);
+      }
+      await saveCalculation(user, expr, result);
+      return json(res, 200, { result });
+    }
+
+    if (req.method === 'GET' && url.pathname === '/api/history') {
+      return json(res, 200, await loadHistory(url.searchParams.get('user')));
+    }
+
+    const rel = files[url.pathname];
+    if (!rel) return res.writeHead(404).end('Not found');
+    const body = await readFile(join(root, rel));
+    res.writeHead(200, { 'Content-Type': types[extname(rel)] }).end(body);
   }
-  const body = await readFile(join(root, rel));
-  res.writeHead(200, { 'Content-Type': types[extname(rel)] }).end(body);
-}).listen(port, () => console.log(`Calculator on http://localhost:${port}`));
+
+  return createServer((req, res) => {
+    handle(req, res).catch((err) => {
+      if (res.headersSent) return res.destroy();
+      if (err instanceof HttpError) return json(res, err.status, { error: err.message });
+      console.error(err);
+      json(res, 500, { error: 'Internal error' });
+    });
+  });
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const port = process.env.PORT || 3000;
+  createApp().listen(port, () => console.log(`Calculator on http://localhost:${port}`));
+}
